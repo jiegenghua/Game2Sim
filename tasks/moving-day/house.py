@@ -5,6 +5,8 @@ import numpy as np, mujoco as mj, math
 
 D = Path(__file__).resolve().parent
 ROWS = [-2.78, 2.78, -1.02, 1.02, 0.0]
+HALF_DOOR = 1.58
+SILL = 0.055
 START = -2.95
 END = 2.64
 SPAN = [1.8, 1.8, 0.76, 0.76, 0.76]
@@ -70,6 +72,7 @@ def assemble():
                     "foot"
                 ):
                     e.set("rgba", "0 0 0 0")
+                    e.set("contype", "2")
                 elif e.get("mesh") in [
                     "pelvis",
                     "left_shoulder_roll_link",
@@ -126,7 +129,7 @@ def assemble():
             fovy=str(fov),
         )
 
-    cam("overview", [0.2, -9.7, 14.8], [0.25, 0, 0.38], 33)
+    cam("overview", [-2.9, -9.5, 16.6], [0.25, 0, 0.38], 36)
     cam("duo", [-3.8, -4.65, 4.25], [0, 0, 0.85], 46)
     cam("yard", [-8, -6, 5.2], [-2.2, -0.1, 0.85], 47)
     cam("bed", [8, -4, 4.4], [5, 0, 0.86], 41)
@@ -147,9 +150,32 @@ def assemble():
         for j in range(39):
             box([-6.95 + 0.18 * j, y, 0.34], [0.078, 0.037, 0.34], "c49a6e")
         box([3.5, y, 0.13], [3.5, 0.065, 0.13], "255650")
-    for y in [-4.53, 4.53]:
-        box([0, y, 1.16], [0.1, 0.23, 1.16], "f3deb3")
-        box([0, y, 2.33], [0.14, 0.26, 0.06], "28484a")
+
+    # Mask 1 blocks furniture and mask 2 detects H1 collision proxies.
+    def barrier(name, pos, size, color):
+        g = box(pos, size, color, solid=True, name=name)
+        g.set("conaffinity", "3")
+
+    for sign in (-1, 1):
+        edge = sign * (HALF_DOOR + 4.95) / 2
+        barrier(
+            f"wall{sign}",
+            [0, edge, 1.29],
+            [0.105, (4.95 - HALF_DOOR) / 2, 1.29],
+            "e5d8b8",
+        )
+        for x in (-0.116, 0.116):
+            box([x, edge, 0.14], [0.012, (4.95 - HALF_DOOR) / 2, 0.14], "245951")
+            box([x, edge, 2.45], [0.012, (4.95 - HALF_DOOR) / 2, 0.042], "95663e")
+        box([0, sign * (HALF_DOOR + 0.067), 1.17], [0.147, 0.067, 1.17], "23534d")
+        box([0, edge, 2.59], [0.145, (4.95 - HALF_DOOR) / 2, 0.036], "245951")
+    barrier("header", [0, 0, 2.45], [0.14, HALF_DOOR, 0.15], "23534d")
+    barrier("threshold", [0, 0, SILL / 2], [0.055, HALF_DOOR, SILL / 2], "db922b")
+    for x in [-0.041, 0.041]:
+        box([x, 0, SILL + 0.0003], [0.006, HALF_DOOR, 0.0003], "583920")
+    cam("portal", [-5.95, -1.34, 2.06], [0, 0, 1.08], 44)
+    cam("feet", [-1.75, -1.38, 0.55], [0, 0, 0.27], 36)
+    cam("cross", [-4.8, -3.4, 3.8], [0, 0, 0.95], 46)
     for j in range(14):
         box([-6.82, -4.55 + 0.69 * j, 0.39], [0.08, 0.32, 0.39], "a77a54")
     for x, y in [

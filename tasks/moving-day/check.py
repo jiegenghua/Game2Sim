@@ -23,6 +23,8 @@ def test(parallel):
         x = [e.d.body(f"quilt{s}_{j}").xpos[0] for j in range(14)]
         print("Quilt", s, np.round(x, 3))
         assert max(abs(np.diff(x))) < 0.146 and x[-1] < 4.23
+    assert sorted(i for _, _, load in e.passages for i in load) == list(range(5))
+    assert 0.002 < e.min_clearance < 0.1
     assert e.err < 0.06
     return duration
 

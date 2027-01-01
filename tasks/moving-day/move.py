@@ -50,9 +50,20 @@ class Move:
         self.attach = {}
         self.bed = False
         self.err = 0
+        self.passages = []
+        self.blockers = {
+            self.m.geom(n).id for n in ("wall-1", "wall1", "threshold", "header")
+        }
+        self.min_clearance = 1.0
+        self.feet = [
+            self.m.body(f"{i}_{side}_ankle_link").id
+            for i in range(2)
+            for side in ("left", "right")
+        ]
 
     def pose(self, speed, heading):
         m, d = self.m, self.d
+        d.qpos[:38] = 0  # Reset uncommanded hip yaw and torso joints on both H1s.
         for i, (x, y, a) in enumerate(self.xy):
             d.mocap_pos[i] = [x, y, self.z[i]]
             d.mocap_quat[i] = [math.cos(a / 2), 0, 0, math.sin(a / 2)]
@@ -63,6 +74,27 @@ class Move:
                 pitch = 0.25 * swing * math.cos(heading[i] - a)
                 roll = 0.19 * swing * math.sin(heading[i] - a)
                 bend = bent + 0.13 * max(0, swing)
+                # Stagger the feet fore/aft for forward walking. For side steps the
+                # existing lateral separation already puts one ankle ahead.
+                blend = ease(np.clip((1.02 - abs(x)) / 0.31, 0, 1))
+                if blend:
+                    side = 1 - 2 * j
+                    forward = abs(math.cos(a))
+                    lead = 0.24 * side * forward
+                    # Lower the pelvis slightly to keep the stance leg grounded.
+                    d.mocap_pos[i, 2] = self.z[i] - 0.029 * forward * blend
+                    centre = (
+                        x + (0.092 + lead) * math.cos(a) - side * 0.203 * math.sin(a)
+                    )
+                    rise = ease(
+                        np.clip((0.2 + 0.038 * forward - abs(centre)) / 0.049, 0, 1)
+                    )
+                    depth = d.mocap_pos[i, 2] - 0.2442 - 0.103 * rise
+                    angle = math.atan2(lead, depth)
+                    knee = math.acos(min(1, math.hypot(depth, lead) / 0.8))
+                    bend += blend * (knee - bend)
+                    pitch += blend * (angle - pitch)
+                    roll *= 1 - blend
                 d.qpos[self.robot[i, j * 6 : j * 6 + 6]] = [
                     -bend - pitch,
                     2 * bend,
@@ -77,6 +109,34 @@ class Move:
     def tick(self, speed, heading, label):
         m, d = self.m, self.d
         self.pose(speed, heading)
+        if any(abs(x) < 1.25 for x in self.xy[:, 0]):
+            for pair in d.contact.geom:
+                if self.blockers.intersection(pair):
+                    raise ValueError(f"Blocked passage at {d.time:.3f}s: {pair}")
+            for body in self.feet:
+                x, y, z = d.xpos[body]
+                if abs(x) < 0.28:
+                    assert abs(y) < HALF_DOOR - 0.055
+                    base = m.body_geomadr[body]
+                    # Use the visual foot bounds as well as the three sole capsules.
+                    center = m.geom_aabb[base, :3]
+                    rot = d.geom_xmat[base].reshape(3, 3)
+                    world = d.geom_xpos[base] + rot @ center
+                    radius = abs(rot) @ m.geom_aabb[base, 3:]
+                    if (
+                        abs(world[0]) < 0.055 + radius[0]
+                        and world[2] - radius[2] < SILL + 0.002
+                    ):
+                        raise ValueError(
+                            f"Mesh clearance at {d.time}: {world}, {radius}"
+                        )
+                    for g in range(base + 1, base + m.body_geomnum[body]):
+                        gap = mj.mj_geomDistance(
+                            m, d, g, m.geom("threshold").id, 0.25, None
+                        )
+                        self.min_clearance = min(self.min_clearance, gap)
+                        if gap < 0.002:
+                            raise ValueError(f"Insufficient foot clearance {gap}")
         d.xfrc_applied[:] = 0
         d.qfrc_applied[:] = 0
         for i, who in self.attach.items():
@@ -118,6 +178,42 @@ class Move:
         self.t += 1
 
     def go(self, targets, label, sec=None, height=None, rate=1.22):
+        crossing = [i for i, p in targets.items() if self.xy[i, 0] * p[0] < 0]
+        if crossing:
+            side = np.sign(self.xy[crossing[0], 0])
+            team = any(k < 2 for k in self.attach)
+            spacing = 1.169 if team else 0.68
+            lanes = {
+                i: (2 * i - 1) * spacing if len(crossing) == 2 else 0.0
+                for i in crossing
+            }
+            # Move clear of the furniture rows before shifting sideways.
+            self.segment(
+                {i: (side * 1.69, *self.xy[i, 1:]) for i in crossing}, label, rate=rate
+            )
+            self.segment(
+                {i: (side * 1.69, lanes[i], targets[i][2]) for i in crossing},
+                "LINE UP",
+                rate=rate,
+            )
+            self.passages.append((self.d.time, tuple(crossing), tuple(self.attach)))
+            self.segment(
+                {i: (-side * 1.29, lanes[i], targets[i][2]) for i in crossing},
+                "STEP OVER",
+                rate=0.74,
+            )
+            self.segment(
+                {i: (-side * 1.29, *targets[i][1:]) for i in crossing},
+                "CLEAR DOOR",
+                rate=rate,
+            )
+        self.segment(targets, label, sec, height, rate)
+
+    def segment(self, targets, label, sec=None, height=None, rate=1.22):
+        for i, p in targets.items():
+            if min(self.xy[i, 0], p[0]) <= 0.36 and max(self.xy[i, 0], p[0]) >= -0.36:
+                if max(abs(self.xy[i, 1]), abs(p[1])) > HALF_DOOR - 0.32:
+                    raise ValueError("Route intersects the wall")
         start = self.xy.copy()
         end = start.copy()
         z0 = self.z.copy()
@@ -229,6 +325,12 @@ class Move:
         edges = [self.d.body(f"quilt{i}_13").xpos[0] for i in (0, 1)]
         print("edges", edges, "max tracking", self.err, "time", self.d.time)
         assert max(edges) < 4.23 and abs(edges[0] - edges[1]) < 0.05
+        print(
+            "Door crossings",
+            self.passages,
+            "minimum foot clearance",
+            self.min_clearance,
+        )
         self.go({}, "COMPLETE", 0.5)
         return self.events, self.d.time - 0.5
 

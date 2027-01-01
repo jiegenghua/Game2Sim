@@ -36,13 +36,15 @@ with mj.Renderer(m, H, W) as r:
             ("start", "overview", 0),
             ("pair", "team", 6),
             ("garden", "yard", 6),
-            ("inside", "overview", 66),
-            ("quilt", "bed", 98),
-            ("final", "overview", 98),
+            ("portal", "portal", 15.25),
+            ("feet", "feet", 98.68),
+            ("inside", "overview", 105),
+            ("quilt", "bed", finish),
+            ("final", "overview", finish),
         ]:
             im = frame(int(t * 25), cam)
             im.save(name + ".png")
-            im.resize((576, 360)).save("../../work/" + name + ".jpg")
+
     else:
         proc = subprocess.Popen(
             [
@@ -72,17 +74,21 @@ with mj.Renderer(m, H, W) as r:
             ],
             stdin=subprocess.PIPE,
         )
-        for k in range(0, len(times), 3):
+        for k in range(0, len(times), 2):
             t = times[k]
-            cam = (
-                "team"
-                if 3.2 < t < 6.5
-                else "duo"
-                if 58 < t < 61.3
-                else "bed"
-                if t > 92
-                else "overview"
-            )
+            cam = "overview"
+            if 3 < t < 6:
+                cam = "team"
+            if 11.7 < t < 17.7:
+                cam = "portal"
+            if 58.8 < t < 64:
+                cam = "cross"
+            if 96.9 < t < 100.3:
+                cam = "feet"
+            if 123 < t < 129:
+                cam = "portal"
+            if t > finish - 6.5:
+                cam = "bed"
             im = frame(k, cam)
             p = ImageDraw.Draw(im, "RGBA")
             p.rectangle((0, 0, W, 51), (12, 35, 44, 235))
@@ -103,6 +109,8 @@ with mj.Renderer(m, H, W) as r:
             )
             p.text((W - 22, H - 37), phases[k], font=big, fill="#ffdc94", anchor="ra")
             proc.stdin.write(im.tobytes())
+            if cam == "feet":
+                proc.stdin.write(im.tobytes())
         for _ in range(45):
             proc.stdin.write(im.tobytes())
         proc.stdin.close()
