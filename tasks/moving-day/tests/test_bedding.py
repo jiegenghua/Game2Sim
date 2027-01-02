@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cloth import HEAD, L, W, NX, NY, measure
-from move import smooth
+from env.cloth import HEAD, L, W, NX, NY, measure
+from env.move import smooth
 
 
 class BeddingTest(unittest.TestCase):

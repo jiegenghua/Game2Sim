@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from move import ready, Move
+from env.move import ready, Move
 import numpy as np
 import mujoco as mj
 

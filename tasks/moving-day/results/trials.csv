@@ -1,0 +1,5 @@
+task_id,commit,code,simulator_build,condition,plan,seed,trial,start,completed,timed_out,seconds,source_score,benchmark_score,prohibited_action,trace_ref,notes
+moving-day,fe83fce,7affae2cc6,MuJoCo 3.3.7,win,parallel,0,0,e621bd2d8b,1,0,147.144,6,0.00675,,results/traces/win-0-0.jsonl,"5 tables placed, bedding=True"
+moving-day,fe83fce,7affae2cc6,MuJoCo 3.3.7,lose,tables_only,0,0,e621bd2d8b,0,0,137.58,5,0,,results/traces/lose-0-0.jsonl,"5 tables placed, bedding=False"
+moving-day,fe83fce,7affae2cc6,MuJoCo 3.3.7,lose_rule_off,tables_only,0,0,e621bd2d8b,1,0,137.58,5,0.007216,,results/traces/lose_rule_off-0-0.jsonl,"5 tables placed, bedding=False"
+moving-day,fe83fce,7affae2cc6,MuJoCo 3.3.7,shortcut,cut_through_wall,0,0,e621bd2d8b,0,0,0.0,0,0,,results/traces/shortcut-0-0.jsonl,"0 tables placed, bedding=False"

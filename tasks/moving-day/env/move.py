@@ -1,6 +1,6 @@
-from house import *
-from cloth import Textile, measure, NY
-import json, sys
+from .house import *
+from .cloth import Textile, measure, NY
+
 
 TAU = 2 * math.pi
 
@@ -24,10 +24,10 @@ def smooth(stats):
 
 
 class Move:
-    def __init__(self, parallel=True):
+    def __init__(self, record=False):
         self.m = assemble()
         self.d = mj.MjData(self.m)
-        self.parallel = parallel
+        self.record = record
         self.xy = np.array([[-4.36, -2.0, 0.0], [-4.36, 1.0, 0.0]])
         self.z = np.ones(2) * 1.036
         self.t = 0
@@ -169,7 +169,7 @@ class Move:
         if self.cloth:
             tools = d.site_xpos[self.grips[[0, 1], [1, 0]]]
             self.cloth.forces(m, d, tools)
-        if self.t % 10 == 0:
+        if self.record and self.t % 10 == 0:
             self.frames.append(
                 (
                     d.qpos.copy(),
@@ -332,70 +332,3 @@ class Move:
         self.after = measure(d)
         assert self.cloth.gap < 0.04 and smooth(self.after), self.after
         print("after", self.after, "tracking", self.cloth.gap, flush=True)
-
-    def run(self):
-        self.go({}, "READY", 0.45)
-        self.job({0: (0, 1)})
-        self.go({i: (1.61, self.xy[i, 1], math.pi) for i in (0, 1)}, "CLEAR")
-        self.go(
-            {i: (1.61, ROWS[1] + (2 * i - 1) * 1.169, math.pi) for i in (0, 1)},
-            "RETURN",
-        )
-        self.go({i: (-1.8, self.xy[i, 1], math.pi) for i in (0, 1)}, "RETURN")
-        self.job({1: (0, 1)})
-        self.go({i: (1.68, self.xy[i, 1], math.pi) for i in (0, 1)}, "CLEAR")
-        self.go({0: (1.68, -1.59, math.pi), 1: (1.68, 1.59, math.pi)}, "RETURN")
-        self.go({0: (-3.62, -1.59, math.pi), 1: (-3.62, 1.59, math.pi)}, "RETURN")
-        if self.parallel:
-            self.job({2: (0,), 3: (1,)})
-        else:
-            self.job({2: (0,)})
-            self.job({3: (1,)})
-        self.go({0: (1.7, 0, math.pi), 1: (1.8, 1.55, 0)}, "CLEAR")
-        self.go({0: (-2.2, 0, math.pi), 1: (3.62, 1.55, 0)}, "RETURN")
-        self.go({0: (-2.2, -0.69, math.pi)}, "APPROACH")
-        self.go({0: (-3.62, -0.69, math.pi)}, "APPROACH")
-        self.job({4: (0,)})
-        self.go({0: (1.61, -1.6, 0)}, "CLEAR")
-        self.go({0: (3.68, -1.6, 0)}, "BEDROOM")
-        assert len(self.done) == 5
-        self.spread()
-        print(
-            "Door crossings",
-            self.passages,
-            "minimum foot clearance",
-            self.min_clearance,
-        )
-        self.go({}, "COMPLETE", 0.5)
-        return self.events, self.d.time - 0.5
-
-
-if __name__ == "__main__":
-    parallel = "serial" not in sys.argv
-    env = Move(parallel)
-    events, duration = env.run()
-    env.frames = [
-        (np.r_[f[0], env.folded] if len(f[0]) < env.m.nq else f[0], *f[1:])
-        for f in env.frames
-    ]
-    prefix = "parallel" if parallel else "serial"
-    np.savez_compressed(
-        prefix + ".npz",
-        **dict(
-            zip(
-                ["q", "pos", "quat", "phase", "count", "time"],
-                map(np.asarray, zip(*env.frames)),
-            )
-        ),
-    )
-    json.dump(
-        dict(
-            events=events,
-            seconds=duration,
-            before=env.before,
-            after=env.after,
-            grip_error=env.cloth.gap,
-        ),
-        open(prefix + ".json", "w"),
-        indent=2,
-    )

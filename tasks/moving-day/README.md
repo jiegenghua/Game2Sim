@@ -15,12 +15,12 @@ A solid partition separates the yard from the living room. The only crossing is 
 
 Use Python 3.11 from this directory. Leave assertions enabled.
 
-    python -m pip install -r requirements.txt
-    python check.py
-    python move.py
-    python move.py serial
-    python render.py bed
-    python render.py
+    python -m pip install -r env/requirements.txt
+    python -m tests.check
+    python -m env.play
+    python -m env.play serial
+    python -m env.render bed
+    python -m env.render
 
 The first check verifies 21 mesh hashes, rejects illegal assignments and repeats both schedules. The two move commands write NPZ trajectories and JSON timings. Simulation is CPU-only. Rendering requires OpenGL, FFmpeg with H.264 and Arial Bold or DejaVu Sans Bold. The video plays at 2× speed with a real-time threshold close-up.
 
@@ -36,15 +36,31 @@ The close-up slows down the pull. The full movie uses the recorded poses. On the
 
 ## Results
 
+<!-- results -->
+| Condition | Plan | Completed | Timeouts | Mean time (s) | Mean score of the game | Mean benchmark score |
+|---|---|---|---|---|---|---|
+| Winning plan | `parallel` | 1/1 | 0 | 147.14 | 6 | 0.01 |
+| Losing plan | `tables_only` | 0/1 | 0 | 137.58 | 5 | 0 |
+| Losing plan, tested rule off | `tables_only` | 1/1 | 0 | 137.58 | 5 | 0.01 |
+| Shortcut | `cut_through_wall` | 0/1 | 0 | 0 | 0 | 0 |
+<!-- /results -->
+
 Two robots move two long and three short tables to marked spots, then pull two corners of one flexible quilt to the foot of the bed. A long table needs two distinct robots at opposing handles. A short one uses one robot. Keep the first two carries and final bedding operation fixed and compare concurrent versus sequential transport of two short tables. Both schedules must succeed. Minimize simulated completion time, excluding the end hold.
 
-The fixed-layout pilot took 147.144 s with concurrent carries and 165.620 s with sequential carries. See check.py for placement, velocity, orientation, assignment and quilt checks. No optimality claim.
+The fixed-layout pilot took 147.144 s with concurrent carries and 165.620 s with sequential carries. See tests/check.py for placement, velocity, orientation, assignment and quilt checks. No optimality claim.
+
+The [trial table](results/trials.csv) and [event logs](results/traces) cover four conditions. The parallel plan completes both stages. Stopping after delivery fails at 137.58 s and succeeds at the same time with only the bedding requirement disabled. A direct path through the wall is rejected before motion. The serial schedule is a separate timing comparison.
+
+From the repository root, use the same Python environment to replay and validate:
+
+    python skills/game2sim/scripts/run_trials.py tasks/moving-day --replay
+    python skills/game2sim/scripts/check_task.py tasks/moving-day
 
 ## Environment
 
 The scripted controller has access to poses and the layout. Pelvis and joint trajectories are prescribed, with robot collision proxies enabled against the doorway assembly only. A compliant fixture applies forces and torques to free tables. The two-person rule is enforced by the scheduler. A 21 × 17 MuJoCo flex grid models the quilt during bedding. Dynamic balance, friction-based finger grasping and collision-free walking have not been demonstrated. The bed starts with pillows in place.
 
-This standalone pilot lacks the Game2Sim harness, seeded trials, failure recordings and original-game evidence. No claim has been confirmed. See ASSETS.md for credits.
+The Game2Sim adapter uses one fixed layout (seed 0). Other seeds do not randomize the scene. Failure videos and original-game evidence are still missing. No claim has been confirmed. See ASSETS.md for credits.
 
 ## Work record
 

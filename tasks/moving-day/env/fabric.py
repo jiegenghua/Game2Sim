@@ -1,3 +1,4 @@
+from pathlib import Path
 from PIL import Image, ImageDraw
 import numpy as np
 
@@ -22,4 +23,4 @@ Image.fromarray(
     np.uint8(
         np.clip(np.array(im).astype(float) + rng.normal(0, 4, (1024, 1024, 1)), 0, 255)
     )
-).save("quilt.png")
+).save(Path(__file__).parent / "assets" / "quilt.png")

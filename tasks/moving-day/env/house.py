@@ -3,7 +3,7 @@ from copy import deepcopy
 import xml.etree.ElementTree as E
 import numpy as np, mujoco as mj, math
 
-D = Path(__file__).resolve().parent
+D = Path(__file__).resolve().parent / "assets"
 ROWS = [-2.78, 2.78, -1.02, 1.02, 0.0]
 HALF_DOOR = 1.58
 SILL = 0.055
@@ -271,7 +271,7 @@ def assemble(flex=False):
     for s in [-1, 1]:
         geom(w, [6.14, s * 0.405, 0.818], [0.31, 0.373, 0.118], "fcf5e5", "ellipsoid")
     if flex:
-        from cloth import blanket
+        from .cloth import blanket
 
         E.SubElement(
             asset, "texture", name="textile", type="2d", file=str(D / "quilt.png")

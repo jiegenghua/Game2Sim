@@ -1,4 +1,4 @@
-from house import *
+from .house import *
 from PIL import Image, ImageDraw, ImageFont
 import sys, subprocess
 
