@@ -2,7 +2,7 @@ from house import *
 from PIL import Image, ImageDraw, ImageFont
 import sys, subprocess
 
-m = assemble()
+m = assemble(True)
 d = mj.MjData(m)
 trace = np.load("parallel.npz")
 q, pos, quat, phases, counts, times = [
@@ -25,7 +25,7 @@ def frame(k, cam):
     d.qpos[:] = q[k]
     d.mocap_pos[:] = pos[k]
     d.mocap_quat[:] = quat[k]
-    mj.mj_forward(m, d)
+    mj.mj_fwdPosition(m, d)
     r.update_scene(d, camera=cam)
     return Image.fromarray(r.render())
 
@@ -39,13 +39,15 @@ with mj.Renderer(m, H, W) as r:
             ("portal", "portal", 15.25),
             ("feet", "feet", 98.68),
             ("inside", "overview", 105),
-            ("quilt", "bed", finish),
+            ("made", "bed", finish),
             ("final", "overview", finish),
         ]:
             im = frame(int(t * 25), cam)
             im.save(name + ".png")
 
     else:
+        short = "bed" in sys.argv
+        start = np.where(phases == "APPROACH BED")[0][0]
         proc = subprocess.Popen(
             [
                 "ffmpeg",
@@ -70,11 +72,11 @@ with mj.Renderer(m, H, W) as r:
                 "yuv420p",
                 "-movflags",
                 "+faststart",
-                "Moving-Day.mp4",
+                "Bedding.mp4" if short else "Moving-Day-Flex.mp4",
             ],
             stdin=subprocess.PIPE,
         )
-        for k in range(0, len(times), 2):
+        for k in range(start if short else 0, len(times), 1 if short else 2):
             t = times[k]
             cam = "overview"
             if 3 < t < 6:
@@ -87,9 +89,19 @@ with mj.Renderer(m, H, W) as r:
                 cam = "feet"
             if 123 < t < 129:
                 cam = "portal"
-            if t > finish - 6.5:
-                cam = "bed"
+            if k >= start:
+                cam = "linen" if short else "bed"
+                if short and t > finish - 0.8:
+                    cam = "top"
+
             im = frame(k, cam)
+            if short:
+                if k == start:
+                    im.save("folded.png")
+                if abs(t - finish + 4.43) < 0.021:
+                    im.save("unfolding.png")
+                if k == len(times) - 1:
+                    im.save("finished.png")
             p = ImageDraw.Draw(im, "RGBA")
             p.rectangle((0, 0, W, 51), (12, 35, 44, 235))
             p.rectangle((0, H - 49, W, H), (12, 35, 44, 235))
@@ -109,7 +121,9 @@ with mj.Renderer(m, H, W) as r:
             )
             p.text((W - 22, H - 37), phases[k], font=big, fill="#ffdc94", anchor="ra")
             proc.stdin.write(im.tobytes())
-            if cam == "feet":
+            if cam == "feet" or (
+                short and phases[k] in ("LIFT CORNERS", "UNFOLD", "LOWER")
+            ):
                 proc.stdin.write(im.tobytes())
         for _ in range(45):
             proc.stdin.write(im.tobytes())

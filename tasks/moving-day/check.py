@@ -19,10 +19,10 @@ def test(parallel):
         assert np.linalg.norm(b.xpos - [END, y, 0.781]) < 0.025
         assert np.linalg.norm(b.cvel) < 0.01
         assert abs(b.xquat[0]) > 0.999
-    for s in range(2):
-        x = [e.d.body(f"quilt{s}_{j}").xpos[0] for j in range(14)]
-        print("Quilt", s, np.round(x, 3))
-        assert max(abs(np.diff(x))) < 0.146 and x[-1] < 4.23
+    from move import smooth
+
+    assert not smooth(e.before) and smooth(e.after)
+    assert e.cloth.gap < 0.04
     assert sorted(i for _, _, load in e.passages for i in load) == list(range(5))
     assert 0.002 < e.min_clearance < 0.1
     assert e.err < 0.06

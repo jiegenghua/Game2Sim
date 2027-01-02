@@ -1,4 +1,5 @@
 from house import *
+from cloth import Textile, measure, NY
 import json, sys
 
 TAU = 2 * math.pi
@@ -10,6 +11,16 @@ def ready(i, who):
 
 def ease(t):
     return t * t * (3 - 2 * t)
+
+
+def smooth(stats):
+    return (
+        stats["coverage"] >= 0.90
+        and stats["wrinkle_mm"] < 2
+        and stats["alignment_mm"] < 40
+        and stats["height_mm"] < 30
+        and all(p[0] < 4.12 for p in stats["corners"])
+    )
 
 
 class Move:
@@ -48,7 +59,7 @@ class Move:
             ]
         )
         self.attach = {}
-        self.bed = False
+        self.cloth = None
         self.err = 0
         self.passages = []
         self.blockers = {
@@ -155,14 +166,9 @@ class Move:
             rot = np.zeros(3)
             mj.mju_quat2Vel(rot, b.xquat, 1.0)
             d.xfrc_applied[b.id, 3:] = -100 * rot - 9 * v[3:]
-        if self.bed:
-            for i in range(2):
-                p = d.site_xpos[self.grips[i, 1 - i]]
-                j = d.joint(f"pleat{i}_13")
-                dx = d.body(f"quilt{i}_13").xpos[0] - p[0]
-                d.qfrc_applied[m.joint(f"pleat{i}_13").dofadr[0]] = np.clip(
-                    320 * dx - 8 * j.qvel[0], -28, 28
-                )
+        if self.cloth:
+            tools = d.site_xpos[self.grips[[0, 1], [1, 0]]]
+            self.cloth.forces(m, d, tools)
         if self.t % 10 == 0:
             self.frames.append(
                 (
@@ -175,6 +181,10 @@ class Move:
                 )
             )
         mj.mj_step(m, d)
+        if self.cloth:
+            mj.mj_fwdPosition(m, d)
+            self.cloth.forces(m, d, tools)
+            mj.mj_step(m, d)
         self.t += 1
 
     def go(self, targets, label, sec=None, height=None, rate=1.22):
@@ -281,6 +291,48 @@ class Move:
         self.events.append((list(jobs), self.d.time))
         print(label, self.d.time, flush=True)
 
+    def spread(self):
+        assert len(self.done) == 5
+        old = self.d
+        self.m = assemble(True)
+        self.d = mj.MjData(self.m)
+        d = self.d
+        d.qpos[: len(old.qpos)] = old.qpos
+        d.qvel[: len(old.qvel)] = old.qvel
+        d.time = old.time
+        d.mocap_pos[:] = old.mocap_pos
+        d.mocap_quat[:] = old.mocap_quat
+        self.cloth = Textile(self.m, d)
+        self.folded = d.qpos[len(old.qpos) :].copy()
+
+        def both(x, y=0.79):
+            return {
+                i: (x - 0.21353, (2 * i - 1) * (y + 0.2346), (1 - 2 * i) * math.pi / 2)
+                for i in (0, 1)
+            }
+
+        self.go(both(5.588), "APPROACH BED")
+        self.go({}, "GRIP CORNERS", 0.84, {0: 0.871, 1: 0.871})
+        self.before = measure(d)
+        print("before", self.before, flush=True)
+        self.initial_gap = np.linalg.norm(
+            d.flexvert_xpos[[0, NY - 1]] - d.site_xpos[self.grips[[0, 1], [1, 0]]],
+            axis=1,
+        )
+        print("grasp gap", self.initial_gap, flush=True)
+        assert max(self.initial_gap) < 0.035
+        self.cloth.grasp = True
+        self.go({}, "LIFT CORNERS", 0.73, {0: 1.045, 1: 1.045})
+        self.go(both(3.855, 0.913), "UNFOLD", 3.4)
+        self.go(both(4.042, 0.81), "LOWER", 0.8, {0: 0.865, 1: 0.865})
+        self.go({}, "TENSION", 0.44)
+        print("held", measure(d), flush=True)
+        self.cloth.grasp = False
+        self.go({}, "RELEASE", 1.1, {0: 1.036, 1: 1.036})
+        self.after = measure(d)
+        assert self.cloth.gap < 0.04 and smooth(self.after), self.after
+        print("after", self.after, "tracking", self.cloth.gap, flush=True)
+
     def run(self):
         self.go({}, "READY", 0.45)
         self.job({0: (0, 1)})
@@ -307,24 +359,7 @@ class Move:
         self.go({0: (1.61, -1.6, 0)}, "CLEAR")
         self.go({0: (3.68, -1.6, 0)}, "BEDROOM")
         assert len(self.done) == 5
-        self.go(
-            {
-                i: (5.481 - 0.2135, (2 * i - 1) * 1.023, (1 - 2 * i) * math.pi / 2)
-                for i in (0, 1)
-            },
-            "BEDROOM",
-        )
-        self.go({}, "GRIP HEM", 0.85, {0: 0.901, 1: 0.901})
-        self.bed = True
-        self.go(
-            {i: (4.15 - 0.2135, *self.xy[i, 1:]) for i in (0, 1)}, "SPREAD QUILT", 3.6
-        )
-        self.go({}, "SMOOTH", 0.6)
-        self.bed = False
-        self.go({}, "SETTLE", 0.9, {0: 1.036, 1: 1.036})
-        edges = [self.d.body(f"quilt{i}_13").xpos[0] for i in (0, 1)]
-        print("edges", edges, "max tracking", self.err, "time", self.d.time)
-        assert max(edges) < 4.23 and abs(edges[0] - edges[1]) < 0.05
+        self.spread()
         print(
             "Door crossings",
             self.passages,
@@ -339,6 +374,10 @@ if __name__ == "__main__":
     parallel = "serial" not in sys.argv
     env = Move(parallel)
     events, duration = env.run()
+    env.frames = [
+        (np.r_[f[0], env.folded] if len(f[0]) < env.m.nq else f[0], *f[1:])
+        for f in env.frames
+    ]
     prefix = "parallel" if parallel else "serial"
     np.savez_compressed(
         prefix + ".npz",
@@ -350,5 +389,13 @@ if __name__ == "__main__":
         ),
     )
     json.dump(
-        dict(events=events, seconds=duration), open(prefix + ".json", "w"), indent=2
+        dict(
+            events=events,
+            seconds=duration,
+            before=env.before,
+            after=env.after,
+            grip_error=env.cloth.gap,
+        ),
+        open(prefix + ".json", "w"),
+        indent=2,
     )

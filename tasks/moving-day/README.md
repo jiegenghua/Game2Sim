@@ -19,19 +19,30 @@ Use Python 3.11 from this directory. Leave assertions enabled.
     python check.py
     python move.py
     python move.py serial
+    python render.py bed
     python render.py
 
 The first check verifies 21 mesh hashes, rejects illegal assignments and repeats both schedules. The two move commands write NPZ trajectories and JSON timings. Simulation is CPU-only. Rendering requires OpenGL, FFmpeg with H.264 and Arial Bold or DejaVu Sans Bold. The video plays at 2× speed with a real-time threshold close-up.
 
+## Flexible bedding
+
+[Watch the bedding close-up](media/Bedding.mp4) · [Final overhead view](media/finished.png)
+
+![Both H1s unfolding the quilt](media/unfolding.png)
+
+The quilt stays folded during transport. After all five placements, the controller copies the robot and furniture state and clock into the flex scene. It runs two 2 ms physics steps per control cycle. The quilt has bending and stretching elasticity, self-contact and mattress friction. Springs hold the head edge. Each end effector must approach a free corner within 35 mm before a force-limited spring engages. The controller lifts, unfolds, lowers and releases both corners, then waits 1.1 s before measuring. These parameters have not been calibrated against real bedding.
+
+The close-up slows down the pull. The full movie uses the recorded poses. On the parallel pilot, coverage rose from 51.48% to 92.54%, the wrinkle proxy fell from 11.24 mm to 0.44 mm and the final foot-edge spread was 8.25 mm.
+
 ## Results
 
-Two robots move two long and three short tables to marked spots, then pull the two halves of a quilt to the foot of the bed. A long table needs two distinct robots at opposing handles. A short one uses one robot. Keep the first two carries and final bedding operation fixed and compare concurrent versus sequential transport of two short tables. Both schedules must succeed. Minimize simulated completion time, excluding the end hold.
+Two robots move two long and three short tables to marked spots, then pull two corners of one flexible quilt to the foot of the bed. A long table needs two distinct robots at opposing handles. A short one uses one robot. Keep the first two carries and final bedding operation fixed and compare concurrent versus sequential transport of two short tables. Both schedules must succeed. Minimize simulated completion time, excluding the end hold.
 
-The fixed-layout pilot took 145.660 s with concurrent carries and 164.136 s with sequential carries. See check.py for placement, velocity, orientation, assignment and quilt checks. No optimality claim.
+The fixed-layout pilot took 147.144 s with concurrent carries and 165.620 s with sequential carries. See check.py for placement, velocity, orientation, assignment and quilt checks. No optimality claim.
 
 ## Environment
 
-The scripted controller has access to poses and the layout. Pelvis and joint trajectories are prescribed, with robot collision proxies enabled against the doorway assembly only. A compliant fixture applies forces and torques to free tables. The two-person rule is enforced by the scheduler. The quilt uses sliding strips and tendon limits. Dynamic balance, contact grasping, cloth physics and collision-free walking have not been demonstrated. The bed starts with pillows in place.
+The scripted controller has access to poses and the layout. Pelvis and joint trajectories are prescribed, with robot collision proxies enabled against the doorway assembly only. A compliant fixture applies forces and torques to free tables. The two-person rule is enforced by the scheduler. A 21 × 17 MuJoCo flex grid models the quilt during bedding. Dynamic balance, friction-based finger grasping and collision-free walking have not been demonstrated. The bed starts with pillows in place.
 
 This standalone pilot lacks the Game2Sim harness, seeded trials, failure recordings and original-game evidence. No claim has been confirmed. See ASSETS.md for credits.
 

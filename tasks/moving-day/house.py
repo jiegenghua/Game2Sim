@@ -36,7 +36,7 @@ def geom(parent, p, size, c, t="box", solid=False, **kw):
     )
 
 
-def assemble():
+def assemble(flex=False):
     root = E.parse(D / "h1.xml").getroot()
     root.find("compiler").set("meshdir", str(D / "meshes"))
     for k in ["actuator", "contact", "statistic"]:
@@ -132,6 +132,8 @@ def assemble():
     cam("overview", [-2.9, -9.5, 16.6], [0.25, 0, 0.38], 36)
     cam("duo", [-3.8, -4.65, 4.25], [0, 0, 0.85], 46)
     cam("yard", [-8, -6, 5.2], [-2.2, -0.1, 0.85], 47)
+    cam("linen", [2.94, -2.65, 3.36], [5.06, 0, 0.97], 39)
+    cam("top", [5.12, -0.01, 5.33], [5.12, 0, 0], 35)
     cam("bed", [8, -4, 4.4], [5, 0, 0.86], 41)
     cam("team", [-4.7, -7, 3.1], [-2.72, -2.72, 0.92], 44)
     box([0, 0, -0.14], [7.5, 5.4, 0.139], "675947", solid=True)
@@ -256,51 +258,31 @@ def assemble():
                 geom(b, [0, side * (half + 0.034), 0], [0.267, 0.036, 0.021], "215d60")
             elif side < 0:
                 geom(b, [-0.389, 0, 0], [0.036, 0.262, 0.021], "bd562b")
-    # Sliding quilt pleats, with a fixed head edge and two independently tensioned halves.
+
     box([5.25, 0, 0.27], [1.29, 0.87, 0.26], "5d3927", solid=True)
-    box([5.25, 0, 0.633], [1.24, 0.841, 0.102], "fff3d6", solid=True)
+    box(
+        [5.25, 0, 0.633],
+        [1.24, 0.841, 0.102],
+        "fff3d6",
+        solid=True,
+        friction=".22 .01 .001",
+    )
     box([6.53, 0, 0.68], [0.092, 0.93, 0.68], "225957")
     for s in [-1, 1]:
         geom(w, [6.14, s * 0.405, 0.818], [0.31, 0.373, 0.118], "fcf5e5", "ellipsoid")
-    tendon = E.SubElement(root, "tendon")
-    for side in range(2):
-        for j in range(14):
-            b = E.SubElement(
-                w,
-                "body",
-                name=f"quilt{side}_{j}",
-                pos=vec([5.91 - 0.033 * j, (side - 0.5) * 0.818, 0.765 + 0.002 * j]),
-            )
-            if j:
-                E.SubElement(
-                    b,
-                    "joint",
-                    type="slide",
-                    axis="-1 0 0",
-                    damping="1.8",
-                    name=f"pleat{side}_{j}",
-                    range=f"0 {j * 0.11}",
-                )
-            patch = geom(
-                b,
-                [0, 0, 0],
-                [0.073, 0.411, 0.018],
-                ["237c80", "2c898a", "328f8a"][j % 3],
-            )
-            patch.set("mass", ".09")
-            geom(b, [0, (side - 0.5) * 0.72, 0.019], [0.071, 0.012, 0.002], "edca83")
-            if j == 13:
-                geom(b, [0, 0, 0.021], [0.041, 0.41, 0.004], "edb455")
-            if j:
-                t = E.SubElement(
-                    tendon,
-                    "fixed",
-                    limited="true",
-                    range="0 .103",
-                    solreflimit=".012 1",
-                    name=f"t{side}_{j}",
-                )
-                E.SubElement(t, "joint", joint=f"pleat{side}_{j}", coef="1")
-                if j > 1:
-                    E.SubElement(t, "joint", joint=f"pleat{side}_{j - 1}", coef="-1")
+    if flex:
+        from cloth import blanket
+
+        E.SubElement(
+            asset, "texture", name="textile", type="2d", file=str(D / "quilt.png")
+        )
+        E.SubElement(asset, "material", name="weave", texture="textile", specular=".04")
+        blanket(w)
+        root.find("option").attrib.update(
+            timestep=".002",
+            solver="CG",
+            jacobian="sparse",
+            iterations="12",
+            cone="elliptic",
+        )
     return mj.MjModel.from_xml_string(E.tostring(root, encoding="unicode"))
