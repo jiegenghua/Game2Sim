@@ -1,13 +1,26 @@
 # Moving Day · two Unitree H1 robots
 
 ## Task
-Draft cooperation and scheduling experiment. The game mapping is open. This original courtyard layout has not been verified against a shipped level. [Watch the parallel run](media/Moving-Day.mp4).
+Draft cooperation and scheduling experiment. The game mapping is open. This original courtyard layout has not been verified against a shipped level. [Watch the full 1 m doorway run](media/Moving-Day-1m-Full.mp4) · [Watch the wide-door parallel run](media/Moving-Day.mp4).
 
 ![Two robots lifting a long table](media/pair.png)
 
 ## Central doorway
 
-A solid partition separates the yard from the living room. The only crossing is a 3.16 m wide opening with 2.30 m headroom and a 55 mm high, 110 mm deep sill. Both loaded and empty trips line up before crossing. A long table passes between the robots as they side-step. Two short tables use separate lanes in the same opening. The gait is scripted. Door contacts invalidate a run. The controller checks sole capsules and visual foot bounds at the threshold.
+The opening is 2.30 m high with a 55 mm sill. Seed 0 reproduces the 3.16 m doorway in the original videos. Choose a seed for a repeatable layout or specify a clear width from 1.0 to 3.6 m. The recording stores the width so the renderer rebuilds the same door.
+
+    python -m env.play --seed 2
+    python -m env.play --width 1.25
+    python -m env.render
+
+| Seed | Opening | Long tables | First two short tables |
+|---|---|---|---|
+| 0 | 3.16 m | Side by side | Parallel |
+| 5 | 2.20 m | Tandem | Parallel |
+| 1 | 1.50 m | Tandem | Sequential |
+| 2 | 1.00 m | Tandem | Sequential |
+
+Below 3.0 m, the H1s pivot 90 degrees around the table centre, cross in single file with the leader walking backwards, then pivot back. The grasp locations drive a torque on the free table. The simulator checks its orientation before crossing. To leave space for this manoeuvre the pickup row moves 0.70 m farther into the yard, so timings across widths also include different travel distances. Empty robots queue below 2.1 m. The gait and clearance thresholds are scripted.
 
 ![Central passage](media/portal.png)
 
@@ -39,17 +52,17 @@ The close-up slows down the pull. The full movie uses the recorded poses. On the
 <!-- results -->
 | Condition | Plan | Completed | Timeouts | Mean time (s) | Mean score of the game | Mean benchmark score |
 |---|---|---|---|---|---|---|
-| Winning plan | `parallel` | 1/1 | 0 | 147.14 | 6 | 0.01 |
-| Losing plan | `tables_only` | 0/1 | 0 | 137.58 | 5 | 0 |
-| Losing plan, tested rule off | `tables_only` | 1/1 | 0 | 137.58 | 5 | 0.01 |
-| Shortcut | `cut_through_wall` | 0/1 | 0 | 0 | 0 | 0 |
+| Winning plan | `parallel` | 4/4 | 0 | 185.21 | 6 | 0.01 |
+| Losing plan | `tables_only` | 0/4 | 0 | 175.64 | 5 | 0 |
+| Losing plan, tested rule off | `tables_only` | 4/4 | 0 | 175.64 | 5 | 0.01 |
+| Shortcut | `cut_through_wall` | 0/4 | 0 | 0 | 0 | 0 |
 <!-- /results -->
 
-Two robots move two long and three short tables to marked spots, then pull two corners of one flexible quilt to the foot of the bed. A long table needs two distinct robots at opposing handles. A short one uses one robot. Keep the first two carries and final bedding operation fixed and compare concurrent versus sequential transport of two short tables. Both schedules must succeed. Minimize simulated completion time, excluding the end hold.
+Two robots move two long and three short tables to marked spots, then pull two corners of one flexible quilt to the foot of the bed. A long table needs two distinct robots at opposing handles. A short one uses one robot. Compare concurrent and sequential short carries where space permits. Both schedules use sequential carries in narrow openings. Minimize simulated completion time, excluding the end hold.
 
 The fixed-layout pilot took 147.144 s with concurrent carries and 165.620 s with sequential carries. See tests/check.py for placement, velocity, orientation, assignment and quilt checks. No optimality claim.
 
-The [trial table](results/trials.csv) and [event logs](results/traces) cover four conditions. The parallel plan completes both stages. Stopping after delivery fails at 137.58 s and succeeds at the same time with only the bedding requirement disabled. A direct path through the wall is rejected before motion. The serial schedule is a separate timing comparison.
+The [trial table](results/trials.csv) and [event logs](results/traces) cover four conditions. The parallel plan completes both stages. On seed 0, stopping after delivery fails at 137.58 s and succeeds at the same time with only the bedding requirement disabled. A direct path through the wall is rejected before motion. The serial schedule is a separate timing comparison.
 
 From the repository root, use the same Python environment to replay and validate:
 
@@ -60,7 +73,7 @@ From the repository root, use the same Python environment to replay and validate
 
 The scripted controller has access to poses and the layout. Pelvis and joint trajectories are prescribed, with robot collision proxies enabled against the doorway assembly only. A compliant fixture applies forces and torques to free tables. The two-person rule is enforced by the scheduler. A 21 × 17 MuJoCo flex grid models the quilt during bedding. Dynamic balance, friction-based finger grasping and collision-free walking have not been demonstrated. The bed starts with pillows in place.
 
-The Game2Sim adapter uses one fixed layout (seed 0). Other seeds do not randomize the scene. Failure videos and original-game evidence are still missing. No claim has been confirmed. See ASSETS.md for credits.
+Seeds select one of four door widths. Furniture destinations are fixed. Failure videos and original-game evidence are still missing. No claim has been confirmed. See ASSETS.md for credits.
 
 ## Work record
 

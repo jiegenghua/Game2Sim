@@ -21,3 +21,7 @@ The RMS height difference between each interior node and the mean of its four ne
 ## Game2Sim trials
 
 The source score counts correctly placed tables plus one for a successfully spread quilt. A complete trial scores 1 / (1 + elapsed seconds) on the benchmark. Incomplete trials score zero. Disabling require_bedding waives only the quilt check. The same five placement checks remain in force. A route rejected before motion is not a successful wall crossing.
+
+## Door width
+
+All conditions for a seed share the same door and pickup positions. A long table stays attached to both robots through each pivot. The long axis must align with the direction of passage before a tandem crossing (absolute x component at least 0.999). Time spent turning, settling and waiting counts. Door contacts invalidate the trial. Short tables cross separately when the two lanes cannot fit.

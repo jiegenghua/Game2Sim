@@ -5,7 +5,23 @@ import numpy as np, mujoco as mj, math
 
 D = Path(__file__).resolve().parent / "assets"
 ROWS = [-2.78, 2.78, -1.02, 1.02, 0.0]
-HALF_DOOR = 1.58
+DEFAULT_WIDTH = 3.16
+# Lane centre + load or robot half-width + clearance, on both sides.
+TEAM_WIDTH = 3.0  # 2 * (1.169 + 0.32), rounded up
+PAIR_WIDTH = 2.2  # 2 * (0.68 + 0.38 + 0.04)
+EMPTY_WIDTH = 2.1  # 2 * (0.68 + 0.32 + 0.05)
+
+
+def width_for(seed):
+    from random import Random
+    return Random(seed).choice((1.0, 1.5, 2.2, DEFAULT_WIDTH))
+
+
+def pickup_x(width):
+    # Leave a turning bay between the partition and the uncollected tables.
+    return -3.65 if width < TEAM_WIDTH else START
+
+
 SILL = 0.055
 START = -2.95
 END = 2.64
@@ -36,7 +52,10 @@ def geom(parent, p, size, c, t="box", solid=False, **kw):
     )
 
 
-def assemble(flex=False):
+def assemble(flex=False, width=DEFAULT_WIDTH):
+    if not 1.0 <= width <= 3.6:
+        raise ValueError("Supported door width is 1.0 to 3.6 metres")
+    half_door = width / 2
     root = E.parse(D / "h1.xml").getroot()
     root.find("compiler").set("meshdir", str(D / "meshes"))
     for k in ["actuator", "contact", "statistic"]:
@@ -159,22 +178,22 @@ def assemble(flex=False):
         g.set("conaffinity", "3")
 
     for sign in (-1, 1):
-        edge = sign * (HALF_DOOR + 4.95) / 2
+        edge = sign * (half_door + 4.95) / 2
         barrier(
             f"wall{sign}",
             [0, edge, 1.29],
-            [0.105, (4.95 - HALF_DOOR) / 2, 1.29],
+            [0.105, (4.95 - half_door) / 2, 1.29],
             "e5d8b8",
         )
         for x in (-0.116, 0.116):
-            box([x, edge, 0.14], [0.012, (4.95 - HALF_DOOR) / 2, 0.14], "245951")
-            box([x, edge, 2.45], [0.012, (4.95 - HALF_DOOR) / 2, 0.042], "95663e")
-        box([0, sign * (HALF_DOOR + 0.067), 1.17], [0.147, 0.067, 1.17], "23534d")
-        box([0, edge, 2.59], [0.145, (4.95 - HALF_DOOR) / 2, 0.036], "245951")
-    barrier("header", [0, 0, 2.45], [0.14, HALF_DOOR, 0.15], "23534d")
-    barrier("threshold", [0, 0, SILL / 2], [0.055, HALF_DOOR, SILL / 2], "db922b")
+            box([x, edge, 0.14], [0.012, (4.95 - half_door) / 2, 0.14], "245951")
+            box([x, edge, 2.45], [0.012, (4.95 - half_door) / 2, 0.042], "95663e")
+        box([0, sign * (half_door + 0.067), 1.17], [0.147, 0.067, 1.17], "23534d")
+        box([0, edge, 2.59], [0.145, (4.95 - half_door) / 2, 0.036], "245951")
+    barrier("header", [0, 0, 2.45], [0.14, half_door, 0.15], "23534d")
+    barrier("threshold", [0, 0, SILL / 2], [0.055, half_door, SILL / 2], "db922b")
     for x in [-0.041, 0.041]:
-        box([x, 0, SILL + 0.0003], [0.006, HALF_DOOR, 0.0003], "583920")
+        box([x, 0, SILL + 0.0003], [0.006, half_door, 0.0003], "583920")
     cam("portal", [-5.95, -1.34, 2.06], [0, 0, 1.08], 44)
     cam("feet", [-1.75, -1.38, 0.55], [0, 0, 0.27], 36)
     cam("cross", [-4.8, -3.4, 3.8], [0, 0, 0.95], 46)
@@ -225,7 +244,7 @@ def assemble(flex=False):
             "317576" if i < 2 else "b76d45",
         )
         box([END, y, 0.002], [0.45, half + 0.043, 0.001], "d9b987")
-        b = E.SubElement(w, "body", name="table" + str(i), pos=vec([START, y, 0.785]))
+        b = E.SubElement(w, "body", name="table" + str(i), pos=vec([pickup_x(width), y, 0.785]))
         E.SubElement(b, "freejoint")
         top = geom(
             b, [0, 0, 0], [0.355, half, 0.043], "ffffff", solid=True, material="cedar"

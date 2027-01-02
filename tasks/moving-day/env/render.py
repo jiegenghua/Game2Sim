@@ -2,9 +2,10 @@ from .house import *
 from PIL import Image, ImageDraw, ImageFont
 import sys, subprocess
 
-m = assemble(True)
-d = mj.MjData(m)
 trace = np.load("parallel.npz")
+width = float(trace.get("width", DEFAULT_WIDTH))
+m = assemble(True, width)
+d = mj.MjData(m)
 q, pos, quat, phases, counts, times = [
     trace[k] for k in ("q", "pos", "quat", "phase", "count", "time")
 ]
@@ -89,6 +90,9 @@ with mj.Renderer(m, H, W) as r:
                 cam = "feet"
             if 123 < t < 129:
                 cam = "portal"
+            if width != DEFAULT_WIDTH:
+                cam = {"PIVOT": "overview", "TANDEM": "portal",
+                       "STEP OVER": "cross"}.get(phases[k], "overview")
             if k >= start:
                 cam = "linen" if short else "bed"
                 if short and t > finish - 0.8:

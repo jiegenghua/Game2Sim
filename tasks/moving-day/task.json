@@ -6,7 +6,7 @@
   "robot": {"base": "humanoid", "hand": "fixture", "robots": 2},
   "simulator": "MuJoCo 3.3.7",
   "trial": "env.trial:run",
-  "seeds": [0],
+  "seeds": [0, 1, 2, 5],
   "plans": {"win": "parallel", "lose": "tables_only", "shortcut": "cut_through_wall"},
   "tested_rule": "require_bedding",
   "why_no_rule_off": "",

@@ -1,6 +1,7 @@
 """Game2Sim adapter for one deterministic courtyard."""
 import numpy as np
 
+from .house import width_for
 from .move import END, ROWS, Move, smooth
 from policies.plans import play
 
@@ -17,8 +18,8 @@ def placed(env, i):
 def run(plan, seed, rules_off=()):
     if set(rules_off) - {"require_bedding"}:
         raise ValueError(rules_off)
-    env = Move()
-    start = {"robots": env.xy.tolist(), "rows": list(ROWS)}
+    env = Move(width=width_for(seed))
+    start = {"width": env.width, "pickup_x": env.start, "robots": env.xy.tolist(), "rows": list(ROWS)}
     events = []
     try:
         deliveries, seconds = play(env, plan)
@@ -29,6 +30,9 @@ def run(plan, seed, rules_off=()):
         deliveries, seconds = env.events, env.d.time
     for tables, t in deliveries:
         events.append({"t": t, "event": "delivery", "tables": tables})
+    for t, table, axis in env.turns:
+        events.append(dict(t=t, event="tandem", table=table, axis_x=axis))
+    events.sort(key=lambda e: e["t"])
     count = sum(placed(env, i) for i in env.done)
     made = bool(env.cloth and smooth(env.after) and env.cloth.gap < 0.04)
     if made:

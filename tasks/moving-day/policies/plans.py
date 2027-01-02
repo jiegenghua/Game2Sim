@@ -1,7 +1,7 @@
-"""Schedules for the fixed courtyard."""
+"""Schedules for the variable-width doorway."""
 import math
 
-from env.house import ROWS
+from env.house import ROWS, PAIR_WIDTH
 
 
 def play(env, plan):
@@ -21,8 +21,8 @@ def play(env, plan):
     env.job({1: (0, 1)})
     env.go({i: (1.68, env.xy[i, 1], math.pi) for i in (0, 1)}, "CLEAR")
     env.go({0: (1.68, -1.59, math.pi), 1: (1.68, 1.59, math.pi)}, "RETURN")
-    env.go({0: (-3.62, -1.59, math.pi), 1: (-3.62, 1.59, math.pi)}, "RETURN")
-    if plan != "serial":
+    env.go({0: (env.start - 0.67, -1.59, math.pi), 1: (env.start - 0.67, 1.59, math.pi)}, "RETURN")
+    if plan != "serial" and env.width >= PAIR_WIDTH:
         env.job({2: (0,), 3: (1,)})
     else:
         env.job({2: (0,)})
@@ -30,7 +30,7 @@ def play(env, plan):
     env.go({0: (1.7, 0, math.pi), 1: (1.8, 1.55, 0)}, "CLEAR")
     env.go({0: (-2.2, 0, math.pi), 1: (3.62, 1.55, 0)}, "RETURN")
     env.go({0: (-2.2, -0.69, math.pi)}, "APPROACH")
-    env.go({0: (-3.62, -0.69, math.pi)}, "APPROACH")
+    env.go({0: (env.start - 0.67, -0.69, math.pi)}, "APPROACH")
     env.job({4: (0,)})
     env.go({0: (1.61, -1.6, 0)}, "CLEAR")
     env.go({0: (3.68, -1.6, 0)}, "BEDROOM")

@@ -24,8 +24,11 @@ def smooth(stats):
 
 
 class Move:
-    def __init__(self, record=False):
-        self.m = assemble()
+    def __init__(self, record=False, width=DEFAULT_WIDTH):
+        self.width = width
+        self.start = pickup_x(width)
+        self.m = assemble(width=width)
+        self.turns = []
         self.d = mj.MjData(self.m)
         self.record = record
         self.xy = np.array([[-4.36, -2.0, 0.0], [-4.36, 1.0, 0.0]])
@@ -120,14 +123,14 @@ class Move:
     def tick(self, speed, heading, label):
         m, d = self.m, self.d
         self.pose(speed, heading)
-        if any(abs(x) < 1.25 for x in self.xy[:, 0]):
+        if self.attach or any(abs(x) < 1.25 for x in self.xy[:, 0]):
             for pair in d.contact.geom:
                 if self.blockers.intersection(pair):
                     raise ValueError(f"Blocked passage at {d.time:.3f}s: {pair}")
             for body in self.feet:
                 x, y, z = d.xpos[body]
                 if abs(x) < 0.28:
-                    assert abs(y) < HALF_DOOR - 0.055
+                    assert abs(y) < self.width / 2 - 0.055
                     base = m.body_geomadr[body]
                     # Use the visual foot bounds as well as the three sole capsules.
                     center = m.geom_aabb[base, :3]
@@ -164,8 +167,16 @@ class Move:
             # A compliant lifting fixture supports the load at its centre of mass.
             d.xfrc_applied[b.id, :3] = mass * (1800 * e - 75 * v[:3] + [0, 0, 9.81])
             rot = np.zeros(3)
-            mj.mju_quat2Vel(rot, b.xquat, 1.0)
-            d.xfrc_applied[b.id, 3:] = -100 * rot - 9 * v[3:]
+            if i < 2 and self.width < TEAM_WIDTH:
+                # The two grasp centres define the desired long axis.
+                dx, dy = (grips[1] - grips[0])[:2]
+                yaw = math.atan2(-dx, dy)
+                goal = np.array([math.cos(yaw / 2), 0., 0., math.sin(yaw / 2)])
+                mj.mju_subQuat(rot, goal, b.xquat)
+                d.xfrc_applied[b.id, 3:] = b.xmat.reshape(3, 3) @ (650 * rot - 36 * v[3:])
+            else:
+                mj.mju_quat2Vel(rot, b.xquat, 1.0)
+                d.xfrc_applied[b.id, 3:] = -100 * rot - 9 * v[3:]
         if self.cloth:
             tools = d.site_xpos[self.grips[[0, 1], [1, 0]]]
             self.cloth.forces(m, d, tools)
@@ -177,7 +188,7 @@ class Move:
                     d.mocap_quat.copy(),
                     label,
                     len(self.done),
-                    self.t * 0.004,
+                    d.time,
                 )
             )
         mj.mj_step(m, d)
@@ -187,11 +198,50 @@ class Move:
             mj.mj_step(m, d)
         self.t += 1
 
+    def pivot(self, x, begin, end):
+        # Rotate the formation on a circle, keeping both handles in reach.
+        n = 900
+        for k in range(n):
+            t = (k + 1) / n
+            angle = begin + (end - begin) * ease(t)
+            speed = abs(end - begin) * 1.169 * 6 * t * (1 - t) / (n * 0.004)
+            for i, side in enumerate((-1, 1)):
+                self.xy[i] = (x - side * 1.169 * math.sin(angle),
+                              side * 1.169 * math.cos(angle), angle - side * math.pi / 2)
+            self.tick([speed, speed], [angle, angle + math.pi], "PIVOT")
+        self.segment({}, "SETTLE", sec=0.45)
+
+    def tandem(self, targets, label, rate):
+        bay = 1.67
+        self.segment({i: (-bay, *self.xy[i, 1:]) for i in targets}, label, rate=rate)
+        self.segment({i: (-bay, (2*i-1)*1.169, targets[i][2]) for i in targets}, "LINE UP")
+        self.pivot(-bay, 0, math.pi / 2)
+        table = next(iter(self.attach))
+        body = self.d.body(f"table{table}")
+        if abs(body.xmat[1]) < 0.999:
+            raise ValueError("Table failed to align with doorway")
+        self.turns.append((self.d.time, table, float(body.xmat[1])))
+        self.passages.append((self.d.time, tuple(targets), tuple(self.attach)))
+        self.segment({i: (bay - (2*i-1)*1.169, 0, self.xy[i, 2]) for i in targets},
+                     "TANDEM", rate=0.74)
+        self.pivot(bay, math.pi / 2, 0)
+        self.segment({i: (bay, *targets[i][1:]) for i in targets}, "CLEAR DOOR")
+        self.segment(targets, label, rate=rate)
+
     def go(self, targets, label, sec=None, height=None, rate=1.22):
         crossing = [i for i, p in targets.items() if self.xy[i, 0] * p[0] < 0]
         if crossing:
             side = np.sign(self.xy[crossing[0], 0])
             team = any(k < 2 for k in self.attach)
+            if team and self.width < TEAM_WIDTH:
+                return self.tandem(targets, label, rate)
+            required = PAIR_WIDTH if self.attach else EMPTY_WIDTH
+            if len(crossing) == 2 and self.width < required:
+                if self.attach:
+                    raise ValueError("Short loads must be scheduled separately")
+                for i in crossing:
+                    self.go({i: targets[i]}, label, rate=rate)
+                return
             spacing = 1.169 if team else 0.68
             lanes = {
                 i: (2 * i - 1) * spacing if len(crossing) == 2 else 0.0
@@ -222,7 +272,7 @@ class Move:
     def segment(self, targets, label, sec=None, height=None, rate=1.22):
         for i, p in targets.items():
             if min(self.xy[i, 0], p[0]) <= 0.36 and max(self.xy[i, 0], p[0]) >= -0.36:
-                if max(abs(self.xy[i, 1]), abs(p[1])) > HALF_DOOR - 0.32:
+                if max(abs(self.xy[i, 1]), abs(p[1])) > self.width / 2 - 0.32:
                     raise ValueError("Route intersects the wall")
         start = self.xy.copy()
         end = start.copy()
@@ -258,12 +308,12 @@ class Move:
                 assert h not in pick
                 side = 2 * j - 1
                 pt = (
-                    (START, ROWS[i] + side * 1.169, -side * math.pi / 2)
+                    (self.start, ROWS[i] + side * 1.169, -side * math.pi / 2)
                     if i < 2
-                    else (START - 0.624, ROWS[i], 0.0)
+                    else (self.start - 0.624, ROWS[i], 0.0)
                 )
                 pick[h] = pt
-                drop[h] = (pt[0] + END - START, *pt[1:])
+                drop[h] = (pt[0] + END - self.start, *pt[1:])
         label = (
             "TEAM LIFT" if min(jobs) < 2 else "PARALLEL" if len(jobs) > 1 else "SOLO"
         )
@@ -273,9 +323,9 @@ class Move:
             for j, h in enumerate(who):
                 g = self.d.site_xpos[self.grips[h]].mean(axis=0)
                 expected = (
-                    [START, ROWS[i] + (2 * j - 1) * 0.934, 0.779]
+                    [self.start, ROWS[i] + (2 * j - 1) * 0.934, 0.779]
                     if i < 2
-                    else [START - 0.389, ROWS[i], 0.779]
+                    else [self.start - 0.389, ROWS[i], 0.779]
                 )
                 assert np.linalg.norm(g - expected) < 0.024, (g, expected)
         self.attach = jobs
@@ -294,7 +344,7 @@ class Move:
     def spread(self):
         assert len(self.done) == 5
         old = self.d
-        self.m = assemble(True)
+        self.m = assemble(True, self.width)
         self.d = mj.MjData(self.m)
         d = self.d
         d.qpos[: len(old.qpos)] = old.qpos
