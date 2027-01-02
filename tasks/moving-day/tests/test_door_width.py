@@ -1,11 +1,14 @@
 import unittest
 
-import numpy as np
+from tests.dependencies import missing, requires_simulator
 
-from env.house import assemble, width_for
-from env.move import Move
+if not missing:
+    import numpy as np
+    from env.house import assemble, width_for
+    from env.move import Move
 
 
+@requires_simulator
 class VariableDoorTest(unittest.TestCase):
     def test_seed_and_geometry(self):
         for seed, width in [(0, 3.16), (1, 1.5), (2, 1.0), (5, 2.2)]:

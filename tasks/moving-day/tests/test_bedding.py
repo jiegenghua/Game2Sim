@@ -1,15 +1,26 @@
-import sys
-import unittest
-from pathlib import Path
 from types import SimpleNamespace
+import unittest
 
-import numpy as np
+from tests.dependencies import missing, requires_simulator
+from env.rules import smooth
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from env.cloth import HEAD, L, W, NX, NY, measure
-from env.move import smooth
+if not missing:
+    import numpy as np
+    from env.cloth import HEAD, L, W, NX, NY, measure
 
 
+class QuiltRulesTest(unittest.TestCase):
+    def test_acceptance_boundaries(self):
+        stats = dict(coverage=.90, wrinkle_mm=1, alignment_mm=20,
+                     height_mm=15, corners=[(4.01, 0), (4.11, 1)])
+        self.assertTrue(smooth(stats))
+        for key, value in dict(coverage=.899, wrinkle_mm=2, alignment_mm=40,
+                               height_mm=30, corners=[(4.01, 0), (4.12, 1)]).items():
+            with self.subTest(key=key):
+                self.assertFalse(smooth({**stats, key: value}))
+
+
+@requires_simulator
 class BeddingTest(unittest.TestCase):
     def setUp(self):
         self.grid = np.zeros((NX, NY, 3))

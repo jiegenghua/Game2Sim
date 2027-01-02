@@ -1,11 +1,12 @@
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from env.move import ready, Move
-import numpy as np
-import mujoco as mj
+from tests.dependencies import missing, requires_simulator
+from env.rules import ready
+
+if not missing:
+    import numpy as np
+    import mujoco as mj
+    from env.move import Move
 
 
 class AssignmentTest(unittest.TestCase):
@@ -21,6 +22,7 @@ class AssignmentTest(unittest.TestCase):
             self.assertFalse(ready(table, (0, 1)))
 
 
+@requires_simulator
 class DoorTest(unittest.TestCase):
     def test_wall(self):
         e = Move()

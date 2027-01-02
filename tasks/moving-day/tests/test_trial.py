@@ -1,8 +1,12 @@
 import unittest
 
-from env.trial import run
+from tests.dependencies import missing, requires_simulator
+
+if not missing:
+    from env.trial import run
 
 
+@requires_simulator
 class TrialTest(unittest.TestCase):
     def test_wall_shortcut(self):
         result = run("cut_through_wall", 0)
