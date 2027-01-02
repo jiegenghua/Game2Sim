@@ -1,16 +1,50 @@
 # Ember / Night Watch
-A standalone overnight scenario with three already burning fires, two seated adults per fire, six free logs, and a Stretch 3. Seeds vary log and forest positions. The robot starts on the service path and drives along it under wheel feedback. The scripted planner knows the map and timers. It evaluates permutations of pending camps after each delivery, preferring feasible orders with less travel. The comparison policy minimizes time to the next delivery.
 
-The starting fuel lasts 40, 72 and 98 seconds. Each distinct physical delivery adds 105 seconds. Dawn is at 212 seconds. An empty fire ends the task immediately and costs its two campers. The monster attack is a scripted terminal animation. The countdown freezes during that cutscene. The flame, campers and monster are visual. Grasping and driving are simulated by MuJoCo. Playback is accelerated.
+## Task
 
-Python 3.11, mujoco 3.3.7, numpy 1.26.0, Pillow 11.3.0. Use assertions. From this directory run:
-    python watch.py 0 guard
-    python watch.py 0 nearest
-    python movie.py
-Rendering uses OpenGL, ffmpeg with libx264 and macOS Arial Bold. JSON events are [simulation time, zero-based camp, log ID]. lost = -1 means no loss. The included model comes from google-deepmind/mujoco_menagerie, revision 75baad4273c9baa79bbafd158a96098831a96b3a. See hello_robot_stretch_3/LICENSE. Other assets are procedural.
+Keep three campfires lit until dawn with one Stretch 3 and six logs. Two campers rely on each fire. Which camp should the robot visit next when the closest fire has more fuel than a distant one?
 
-## Reproducing the pilot
+- Proposal: [Game2Sim #68](https://github.com/primorLee/Game2Sim/issues/68)
+- Videos: [Guard succeeds](https://raw.githubusercontent.com/jiegenghua/Game2Sim/a4d223c89e537761d24c56b36a84d8df667f44c1/previews/ember/night-watch/guard-0-watch.mp4) · [Nearest first loses](https://raw.githubusercontent.com/jiegenghua/Game2Sim/a4d223c89e537761d24c56b36a84d8df667f44c1/previews/ember/night-watch/nearest-0-final.mp4)
 
-Install with `python -m pip install -r requirements.txt` in a Python 3.11 environment. Run `python check.py` for four seeds and three conditions in a temporary directory. The diagnostic `python watch.py 0 no-burn` follows the same nearest-first policy and disables termination on expiry only. The timers still advance. Use `python movie.py test` after the two seed-0 runs to render stills. Linux rendering can use DejaVu Sans Bold.
+## Environment
 
-[Proposal and videos](https://github.com/primorLee/Game2Sim/issues/68). This standalone pilot does not implement the upstream evaluation harness.
+MuJoCo simulates the wheels, gripper contacts, lifting and release. The scripted controller travels along one service path with wheel feedback. Each camp has two assigned free logs. Seeds vary the log positions, rocks and forest. Fire, people and the attack sequence are visual effects. The simulation clock stops at the first loss.
+
+The planner has access to the layout and fuel deadlines. In `policies/plans.py`, `choose(policy, now, position, layout, expiry, delivered, dawn)` returns the next camp index or None to wait. It evaluates pending visit orders after every delivery. Guard prioritizes feasible schedules, nearest minimizes time to the next delivery, one_round stops after one log per camp, and nothing waits from the start.
+
+## Run it
+
+Use Python 3.11 with assertions enabled. From this task directory run
+
+    python -m pip install -r env/requirements.txt
+    python -m unittest discover
+    python -m env.watch 0 guard
+    python -m env.watch 0 nearest
+    python -m env.movie
+
+Each watch command resets the scene and writes a JSON report and an NPZ trajectory. Use no-burn for the nearest-first diagnostic with expiry termination disabled. Rendering requires OpenGL, FFmpeg with libx264 and Arial Bold or DejaVu Sans Bold. Run `python -m tests.check` for the original twelve-case regression.
+
+From the repository root, run
+
+    python skills/game2sim/scripts/run_trials.py tasks/dont-starve-together-ember --replay
+    python skills/game2sim/scripts/check_task.py tasks/dont-starve-together-ember --strict
+
+## Results
+
+<!-- results -->
+| Condition | Plan | Completed | Timeouts | Mean time (s) | Mean score of the game | Mean benchmark score |
+|---|---|---|---|---|---|---|
+| Winning plan | `guard` | 4/4 | 0 | 212 | 6 | 1 |
+| Losing plan | `nearest` | 0/4 | 0 | 40 | 4 | 0.19 |
+| Losing plan, tested rule off | `nearest` | 4/4 | 0 | 212 | 6 | 1 |
+| Shortcut | `one_round` | 0/4 | 0 | 145 | 4 | 0.68 |
+<!-- /results -->
+
+[Trial table](results/trials.csv) · [Event traces](results/traces)
+
+The nearest-first plan serves the middle fire while the left fire expires at 40 s. With expiry termination disabled the same plan finishes its deliveries. One log per fire delays the first loss until about 145 s. See [rules](RULES.md) for scoring.
+
+## Work record
+
+@jiegenghua designed the scenario and requested the comparisons. Codex assisted with implementation, rendering, tests and documentation. The linked videos show the original seed-0 pilot. See [notes](NOTES.md) for limitations and [asset credits](ASSETS.md) for model provenance.
